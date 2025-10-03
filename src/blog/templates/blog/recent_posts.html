@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recent Posts - My Blog</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'blog/css/style.css' %}">
+</head>
+
+<body>
+    <div class="blog-container">
+        <!-- Header -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+            <div>
+                <button class="back-btn" onclick="goBack()">← Back to Blog</button>
+                <h1 style="margin: 1rem 0;">Recent Posts</h1>
+            </div>
+            <div>
+                <span id="welcomeUser"></span>
+                <button class="logout-btn" onclick="handleLogout()">Logout</button>
+            </div>
+        </div>
+
+        <!-- Search and Filter Section -->
+        <div class="search-section">
+            <div style="display: flex; gap: 1rem; margin-bottom: 2rem;">
+                <input type="text" id="searchInput" placeholder="Search posts..."
+                    style="flex: 1; padding: 0.5rem; border: 1px solid #ddd; border-radius: 5px;">
+                <button onclick="searchPosts()" style="width: auto; padding: 0.5rem 1rem;">Search</button>
+                <button onclick="clearSearch()"
+                    style="width: auto; padding: 0.5rem 1rem; background: #6c757d;">Clear</button>
+            </div>
+        </div>
+
+        <!-- Posts Container -->
+        <div id="allPostsContainer">
+            <div id="loading">
+                <div class="spinner"></div>
+                Loading all posts...
+            </div>
+        </div>
+
+        <!-- Pagination -->
+        <div id="pagination" style="text-align: center; margin-top: 2rem;"></div>
+    </div>
+
+    <script src="{% static 'blog/js/main.js' %}"></script>
+    <script>
+        let allPosts = [];
+        let filteredPosts = [];
+        let currentPage = 1;
+        const postsPerPage = 5;
+
+        // Load All Posts
+        async function loadAllPosts() {
+            const container = document.getElementById('allPostsContainer');
+            if (!container) return;
+
+            showLoading(true);
+
+            try {
+                const response = await fetch(`${API_BASE}/posts/`);
+                const posts = await response.json();
+
+                allPosts = posts;
+                filteredPosts = posts;
+
+                displayPosts();
+                setupPagination();
+
+            } catch (error) {
+                console.error('Error loading posts:', error);
+                container.innerHTML = '<p>Error loading posts. Please try again.</p>';
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // Display Posts with Pagination
+        function displayPosts() {
+            const container = document.getElementById('allPostsContainer');
+            const startIndex = (currentPage - 1) * postsPerPage;
+            const endIndex = startIndex + postsPerPage;
+            const postsToShow = filteredPosts.slice(startIndex, endIndex);
+
+            if (postsToShow.length === 0) {
+                container.innerHTML = '<p>No posts found.</p>';
+                return;
+            }
+
+            const currentUser = JSON.parse(localStorage.getItem('user_info') || '{}');
+
+            container.innerHTML = postsToShow.map(post => {
+                const isOwner = currentUser.id === post.author.id;
+
+                return `
+                    <div class="blog-post">
+                        <h3>${post.title}</h3>
+                        <div class="meta">
+                            By ${post.author.username} on ${new Date(post.created_at).toLocaleDateString()}
+                            ${post.updated_at !== post.created_at ?
+                        `• Updated on ${new Date(post.updated_at).toLocaleDateString()}` : ''}
+                        </div>
+                        <p>${post.content.length > 300 ? post.content.substring(0, 300) + '...' : post.content}</p>
+                        ${isOwner ? `
+                            <div class="post-actions">
+                                <button class="read-btn" onclick="readPost(${post.id})">Read</button>
+                                <button class="edit-btn" onclick="editPost(${post.id}, '${escapeQuotes(post.title)}', '${escapeQuotes(post.content)}')">Edit</button>
+                                <button class="delete-btn" onclick="deletePost(${post.id})">Delete</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Setup Pagination
+        function setupPagination() {
+            const totalPages = Math.ceil(filteredPosts.length / postsPerPage);
+            const paginationContainer = document.getElementById('pagination');
+
+            if (totalPages <= 1) {
+                paginationContainer.innerHTML = '';
+                return;
+            }
+
+            let paginationHTML = '';
+
+            // Previous button
+            if (currentPage > 1) {
+                paginationHTML += `<button onclick="changePage(${currentPage - 1})" style="margin: 0 0.25rem;">← Previous</button>`;
+            }
+
+            // Page numbers
+            for (let i = 1; i <= totalPages; i++) {
+                const isActive = i === currentPage ? 'background: #667eea; color: white;' : 'background: #f8f9fa; color: #333;';
+                paginationHTML += `<button onclick="changePage(${i})" style="margin: 0 0.25rem; ${isActive}">${i}</button>`;
+            }
+
+            // Next button
+            if (currentPage < totalPages) {
+                paginationHTML += `<button onclick="changePage(${currentPage + 1})" style="margin: 0 0.25rem;">Next →</button>`;
+            }
+
+            paginationContainer.innerHTML = paginationHTML;
+        }
+
+        // Change Page
+        function changePage(page) {
+            currentPage = page;
+            displayPosts();
+            setupPagination();
+            window.scrollTo(0, 0);
+        }
+
+        // Search Posts
+        function searchPosts() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+
+            if (searchTerm.trim() === '') {
+                filteredPosts = allPosts;
+            } else {
+                filteredPosts = allPosts.filter(post =>
+                    post.title.toLowerCase().includes(searchTerm) ||
+                    post.content.toLowerCase().includes(searchTerm) ||
+                    post.author.username.toLowerCase().includes(searchTerm)
+                );
+            }
+
+            currentPage = 1;
+            displayPosts();
+            setupPagination();
+        }
+
+        // Clear Search
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            filteredPosts = allPosts;
+            currentPage = 1;
+            displayPosts();
+            setupPagination();
+        }
+
+        // View Author Posts
+        function viewAuthorPosts(username) {
+            const searchInput = document.getElementById('searchInput');
+            searchInput.value = username;
+            searchPosts();
+        }
+
+        // Go Back to Blog
+        function goBack() {
+            window.location.href = '/blog/';
+        }
+
+        // Search on Enter key
+        document.addEventListener('DOMContentLoaded', function () {
+            document.getElementById('searchInput').addEventListener('keypress', function (e) {
+                if (e.key === 'Enter') {
+
+                    searchPosts();
+                }
+            });
+        });
+
+        // Check if user is logged in
+        if (!localStorage.getItem('access_token')) {
+            window.location.href = '/login/';
+        }
+
+
+        // Load user info and posts
+        document.addEventListener('DOMContentLoaded', function () {
+            loadUserInfo();
+            loadAllPosts();
+        });
+
+        // Simple Edit Post Function
+        async function editPost(postId, currentTitle, currentContent) {
+            console.log('Edit button clicked for post:', postId);
+
+            // Clean up the text
+            const title = currentTitle.replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+            const content = currentContent.replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+
+            console.log('Current title:', title);
+            console.log('Current content:', content);
+
+            // Get new values from user
+            const newTitle = prompt('Edit title:', title);
+            if (newTitle === null) return; // User clicked cancel
+            if (newTitle.trim() === '') {
+                alert('Title cannot be empty');
+                return;
+            }
+
+            const newContent = prompt('Edit content:', content);
+            if (newContent === null) return; // User clicked cancel
+            if (newContent === null) return; // User clicked cancel
+            if (newContent.trim() === '') {
+                alert('Content cannot be empty');
+                return;
+            }
+
+            // Get token
+            const token = localStorage.getItem('access_token');
+            if (!token) {
+                alert('You need to login first');
+                window.location.href = '/login/';
+                return;
+            }
+
+            console.log('Updating post with:', { title: newTitle.trim(), content: newContent.trim() });
+
+            // Update post
+            try {
+                const response = await fetch(`${API_BASE}/posts/${postId}/`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        title: newTitle.trim(),
+                        content: newContent.trim()
+                    })
+                });
+
+                console.log('Response status:', response.status);
+
+                if (response.ok) {
+                    alert('Post updated successfully!');
+                    loadAllPosts(); // Reload the posts
+                } else {
+                    const errorData = await response.json();
+                    console.error('Error response:', errorData);
+                    alert('Error updating post: ' + (errorData.detail || 'Unknown error'));
+                }
+            } catch (error) {
+                console.error('Network error:', error);
+                alert('Network error. Please try again.');
+            }
+        }
+    </script>
+</body>
+
+</html>

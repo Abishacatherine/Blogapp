@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post Detail - My Blog</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'blog/css/style.css' %}">
+</head>
+
+<body>
+    <div class="blog-container">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+            <button class="back-btn" onclick="goBack()">← Back to Blog</button>
+            <div>
+                <span id="welcomeUser"></span>
+                <button class="logout-btn" onclick="handleLogout()">Logout</button>
+            </div>
+        </div>
+
+        <div id="postDetail">
+            <div id="loading">
+                <div class="spinner"></div>
+                Loading post...
+            </div>
+        </div>
+    </div>
+
+    <script src="{% static 'blog/js/main.js' %}"></script>
+    <script>
+        // Get post ID from URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const postId = urlParams.get('id');
+
+        async function loadPostDetail() {
+            if (!postId) {
+                document.getElementById('postDetail').innerHTML = '<p>Post not found.</p>';
+                return;
+            }
+
+            showLoading(true);
+
+            try {
+                const response = await fetch(`${API_BASE}/posts/${postId}/`);
+
+                if (!response.ok) {
+                    throw new Error('Post not found');
+                }
+
+                const post = await response.json();
+
+                document.getElementById('postDetail').innerHTML = `
+                    <div class="post-detail">
+                        <h1>${post.title}</h1>
+                        <div class="post-meta">
+                            By ${post.author.username} on ${new Date(post.created_at).toLocaleDateString()}
+                            ${post.updated_at !== post.created_at ?
+                        `• Updated on ${new Date(post.updated_at).toLocaleDateString()}` : ''}
+                        </div>
+                        <div class="post-content">${post.content}</div>
+                    </div>
+                `;
+            } catch (error) {
+                document.getElementById('postDetail').innerHTML = '<p>Error loading post. Please try again.</p>';
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function goBack() {
+            window.location.href = '/blog/';
+        }
+
+        // Check if user is logged in
+        if (!localStorage.getItem('access_token')) {
+            window.location.href = '/login/';
+        }
+
+        // Load user info and post
+        document.addEventListener('DOMContentLoaded', function () {
+            loadUserInfo();
+            loadPostDetail();
+        });
+    </script>
+</body>
+
+</html>
